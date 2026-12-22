@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-slate-50 h-screen w-screen flex flex-col items-center justify-center">
-    <div class="flex w-96 pb-5">
+  <div class="mx-auto flex w-full max-w-md flex-col px-4 py-12">
+    <div class="-ml-3 flex pb-4">
       <NuxtLink href="/">
         <NButton quaternary>
           Back
@@ -10,10 +10,10 @@
         </NButton>
       </NuxtLink>
     </div>
-    <div class="flex flex-col w-96 gap-5">
-      <h1 class="text-3xl font-bold text-slate-700">2FA</h1>
+    <div class="flex flex-col gap-5">
+      <h1 class="text-3xl font-bold text-slate-700">Check your email</h1>
       <h3 class="text-base font-medium text-slate-500">
-        Enter your email, we will send you email <br> with the verification code.
+        Enter your email and we will send a six-digit code to it.
       </h3>
       <NForm
         ref="formRef"
@@ -28,18 +28,19 @@
         >
           <NInput
             v-model:value="formValue.email"
-            :disabled="isCodeSended"
+            :disabled="isCodeSent"
             clearable
             placeholder="Input your email"
           />
         </NFormItem>
-        <span
-          v-if="isCodeSended"
-          class="text-sm text-slate-500 hover:underline"
+        <button
+          v-if="isCodeSent"
+          type="button"
+          class="mb-4 text-sm font-medium text-greeny"
           @click="sendCode"
-        >Resend the code.</span>
+        >Send the code again</button>
         <v-otp-input
-          v-if="isCodeSended"
+          v-if="isCodeSent"
           ref="otpInput"
           v-model:value="code"
           input-classes="otp-input"
@@ -49,7 +50,7 @@
         />
         <NFormItem>
           <NButton
-            v-if="!isCodeSended"
+            v-if="!isCodeSent"
             type="primary"
             icon-placement="right"
             @click="sendCode"
@@ -61,7 +62,7 @@
           </NButton>
 
           <NButton
-            v-if="isCodeSended"
+            v-if="isCodeSent"
             type="primary"
             icon-placement="right"
             @click="verifyCode"
@@ -83,6 +84,7 @@ import { NButton, NForm, NFormItem, NInput, useMessage } from 'naive-ui'
 import { ref } from 'vue'
 import { authService, type SendCodeBody, type LoginBody, type VerifyCodeBody } from '~/core/services/auth.service'
 import { useUserStore } from '~/core/stores/UserStore'
+import { tokenStorage } from '~/core/token'
 import VOtpInput from "vue3-otp-input";
 const toast = useMessage()
 const router = useRouter()
@@ -95,15 +97,13 @@ const formValue = ref({
 const userStore = useUserStore()
 const otpInput = ref<InstanceType<typeof VOtpInput> | null>(null);
 const code = ref('')
-const isCodeSended = ref(false)
+const isCodeSent = ref(false)
 
 const rules = {
-  user: {
-    email: {
-      required: true,
-      message: 'Please input your email',
-      trigger: 'blur',
-    },
+  email: {
+    required: true,
+    message: 'Please input your email',
+    trigger: 'blur',
   },
 }
 const sendCode = (e: MouseEvent) => {
@@ -114,7 +114,6 @@ const sendCode = (e: MouseEvent) => {
       await sendCodeRequest()
       return
     }
-    toast.error(err.toString())
   })
 }
 
@@ -125,8 +124,7 @@ const sendCodeRequest = async () => {
     }
 
     const message = await authService.sendCode(body)
-    isCodeSended.value = true
-    // route push
+    isCodeSent.value = true
     toast.success(message)
   } catch {
     // console.error(err)
@@ -155,12 +153,12 @@ const verifyCode = async () => {
 
 
   } catch {
-    toast.error('Could not verify the code')
+    toast.error('Wrong code, login or password')
   }
 }
 
 onMounted(async () => {
-  if (userStore.isAuthenticated || localStorage.getItem('token')) {
+  if (userStore.isAuthenticated || tokenStorage.get()) {
     try {
       await userStore.getUser()
       router.push('/subnets')
@@ -170,8 +168,6 @@ onMounted(async () => {
     }
   }
 
-  console.log(userStore.authLogin)
-  console.log(userStore.authPassword)
   if (!userStore.authLogin || !userStore.authPassword) {
     router.push('/sign-in')
     return
@@ -184,7 +180,7 @@ onMounted(async () => {
   width: 40px;
   height: 40px;
   padding: 5px;
-  margin: 0 10px;
+  margin: 0 8px 0 0;
   font-size: 20px;
   border-radius: 4px;
   border: 1px solid rgba(0, 0, 0, 0.3);

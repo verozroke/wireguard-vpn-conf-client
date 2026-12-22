@@ -1,75 +1,19 @@
-# Nuxt Minimal Starter
+# VPN Configuration Platform, client
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+Panel for WireGuard: subnets, client devices, users, configurations and QR codes. Works with the FastAPI server `wireguard-vpn-conf-project`.
 
-## Setup
-
-Make sure to install dependencies:
+## Run
 
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
-
-```bash
-# npm
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
-## Production
+Copy `.env.example` to `.env`. `API_URL` is the address of the server.
 
-Build the application for production:
+## Demo on Vercel
 
-```bash
-# npm
-npm run build
+1. In the project settings add the variable `NUXT_PUBLIC_DEMO` = `true` (Production).
+2. Redeploy. No server or database is needed, see `demo/README.md`.
 
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+Without the variable the panel works with the real server as before.

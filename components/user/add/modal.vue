@@ -2,10 +2,10 @@
   <n-modal
     v-model:show="model"
     preset="card"
-    class="w-[600px]"
+    class="w-[600px] max-w-[calc(100vw-24px)]"
     :title="`Create New User`"
     :bordered="false"
-    size="huge"
+    size="medium"
   >
     <NForm
       ref="formRef"
@@ -141,6 +141,10 @@ const rules = {
     },
   },
 }
+
+watch(model, (isOpen) => {
+  if (isOpen) formValue.value.user = { login: '', password: '', email: '', role: 'Employee' }
+})
 </script>
 
 <style scoped></style>

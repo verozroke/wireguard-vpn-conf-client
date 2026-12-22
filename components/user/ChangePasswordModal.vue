@@ -2,10 +2,10 @@
   <n-modal
     v-model:show="model"
     preset="card"
-    class="w-[600px]"
+    class="w-[600px] max-w-[calc(100vw-24px)]"
     :title="`Change password (${user?.login})`"
     :bordered="false"
-    size="huge"
+    size="medium"
   >
     <NForm
       ref="formRef"

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { User } from '../types/user'
+import { tokenStorage } from '~/core/token'
 
 const config = useRuntimeConfig()
 export type LoginBody = {
@@ -45,7 +46,7 @@ class AuthService {
   }
 
   private getAuthHeaders() {
-    const token = localStorage.getItem('token')
+    const token = tokenStorage.get()
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -63,13 +64,13 @@ class AuthService {
       }
     )
 
-    localStorage.setItem('token', data.access_token)
+    tokenStorage.set(data.access_token)
 
     return 'Login is successful.'
   }
 
   async logout(): Promise<string> {
-    localStorage.removeItem('token')
+    tokenStorage.remove()
     return 'Logout successfully'
   }
 

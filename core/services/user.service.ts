@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { User } from '../types/user'
+import { tokenStorage } from '~/core/token'
 
 const config = useRuntimeConfig()
 
@@ -27,7 +28,7 @@ class UserService {
   }
 
   private getAuthHeaders() {
-    const token = localStorage.getItem('token')
+    const token = tokenStorage.get()
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

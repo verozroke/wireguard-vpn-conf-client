@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { Client } from '../types/client'
+import { tokenStorage } from '~/core/token'
 
 const config = useRuntimeConfig()
 
@@ -23,7 +24,9 @@ export type ClientEditBody = {
 }
 
 export type QRCodeResponse = {
-  qrcode: string
+  qrcode?: string
+  // the demo sends the text and the QR code is drawn in the browser
+  configuration?: string
 }
 
 export type ClientEnableDisableBody = {
@@ -38,7 +41,7 @@ class ClientService {
   }
 
   private getAuthHeaders() {
-    const token = localStorage.getItem('token')
+    const token = tokenStorage.get()
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -166,7 +169,7 @@ class ClientService {
       }
     )
 
-    return data.qrcode
+    return data.configuration ?? `data:image/png;base64,${data.qrcode}`
   }
 
   async enable(body: ClientEnableDisableBody): Promise<string> {

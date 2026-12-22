@@ -1,15 +1,16 @@
 <template>
   <dashboard-panel>
-    <div class="bg-slate-50 min-h-screen flex flex-col py-10 px-8">
-      <h1 class="text-5xl mb-3 font-bold text-slate-700">Clients</h1>
-      <h3 class="text-lg mb-5 font-medium text-slate-500">
-        Here you can manage your VPN Clients.
-      </h3>
+    <div>
+      <page-head
+        title="Clients"
+        text="Devices that can connect to your network."
+      >
+        <client-add-button @click="showCreateModal = true" />
+      </page-head>
       <QRCodeModal
         v-model="qrCodeModal"
         :qrcode="qrCodeImage"
       />
-      <client-add-button @click="showCreateModal = true" />
       <ClientAddModal
         v-model="showCreateModal"
         @add="createClient"
@@ -20,14 +21,20 @@
         :client="currentEditClient"
         @edit="editClient"
       />
-      <div class="w-full flex gap-4 flex-wrap py-5">
-        <n-data-table
-          :columns="columns"
-          :data="clients"
-          :pagination="paginationReactive"
-          :row-key="rowKey"
-        />
-      </div>
+      <p v-if="subnetName" class="mb-4 text-slate-600">
+        Only {{ subnetName }}.
+        <NuxtLink to="/clients" class="font-medium text-greeny"
+          >Show all clients</NuxtLink
+        >
+      </p>
+      <n-data-table
+        :columns="columns"
+        :data="visibleClients"
+        :pagination="paginationReactive"
+        :row-key="rowKey"
+        :scroll-x="1100"
+        :bordered="false"
+      />
     </div>
   </dashboard-panel>
 </template>
@@ -37,11 +44,12 @@ import {
   NButton,
   type DataTableColumns,
   NDataTable,
+  useDialog,
   useMessage,
   NTag,
 } from 'naive-ui'
 import type { RowData } from 'naive-ui/es/data-table/src/interface'
-import { Fragment } from 'vue/jsx-runtime'
+import { apiDetail } from '~/core/token'
 import {
   clientService,
   type ClientCreateBody,
@@ -55,9 +63,21 @@ const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const userStore = useUserStore()
 const toast = useMessage()
+const dialog = useDialog()
 const rowKey = (row: RowData) => row.id
 
 const clients = ref<Client[]>([])
+
+// /clients?subnet=... comes from the list of subnets
+const route = useRoute()
+const visibleClients = computed(() =>
+  route.query.subnet
+    ? clients.value.filter((client) => client.subnetId === route.query.subnet)
+    : clients.value
+)
+const subnetName = computed(() =>
+  route.query.subnet ? (visibleClients.value[0]?.subnet?.name ?? 'subnet') : ''
+)
 
 const currentEditClient = ref<Client | null>(null)
 
@@ -76,101 +96,76 @@ const paginationReactive = reactive({
 })
 
 type DataTableColumnMethods = {
-  deleteClient: (row: Client) => Promise<void>
+  confirmDeleteClient: (row: Client) => void
   editModalHandler: (row: Client) => void
   getQRCode: (row: Client) => Promise<void>
   downloadConfig: (row: Client) => Promise<void>
 }
 
 const clientNameFilterOptions = computed(() =>
-  clients.value.map((client) => ({
-    label: client.name,
-    value: client.name,
-  }))
+  toFilterOptions(clients.value.map((client) => client.name))
 )
 
 const clientIpFilterOptions = computed(() =>
-  clients.value.map((client) => ({
-    label: client.clientIp,
-    value: client.clientIp,
-  }))
+  toFilterOptions(clients.value.map((client) => client.clientIp))
 )
 
 const userLoginFilterOptions = computed(() =>
-  clients.value.map((client) => ({
-    label: client.user!.login,
-    value: client.user!.login,
-  }))
+  toFilterOptions(clients.value.map((client) => client.user!.login))
 )
 
 const subnetNameFilterOptions = computed(() =>
-  clients.value.map((client) => ({
-    label: client.subnet!.name,
-    value: client.subnet!.name,
-  }))
+  toFilterOptions(clients.value.map((client) => client.subnet!.name))
 )
 
 function createColumns({
-  deleteClient,
+  confirmDeleteClient,
   editModalHandler,
   getQRCode,
   downloadConfig,
 }: DataTableColumnMethods): DataTableColumns<Client> {
   return [
     {
-      title: 'ID',
-      key: 'id',
-      resizable: true,
-    },
-    {
       title: 'Name',
       key: 'name',
       sorter: (row1, row2) => row1.name.localeCompare(row2.name),
       defaultFilterOptionValues: [],
-      // FIXME: change the filter options to by the values of our data table
       filterOptions: clientNameFilterOptions.value,
       filter(value, row) {
         return !!~row.name.indexOf(String(value))
       },
-      resizable: true,
     },
     {
-      title: 'Client IP',
+      title: 'IP address',
       key: 'clientIp',
       sorter: (row1, row2) => row1.clientIp.localeCompare(row2.clientIp),
       filterOptions: clientIpFilterOptions.value,
       filter(value, row) {
         return !!~row.clientIp.indexOf(String(value))
       },
-      resizable: true,
     },
     {
-      title: 'Public Key',
+      title: 'Public key',
       key: 'publicKey',
-      resizable: true,
-    },
-    {
-      title: 'Private Key Reference',
-      key: 'privateKeyRef',
-      resizable: true,
+      width: 200,
+      ellipsis: { tooltip: true },
     },
     {
       title: 'Status',
       key: 'isEnabled',
-      resizable: true,
       render(row) {
-        return h(Fragment, {}, [
-          h(IsEnabledToggler, {
-            modelValue: row.isEnabled,
-            clientId: row.id,
-          }),
-        ])
+        return h(IsEnabledToggler, {
+          modelValue: row.isEnabled,
+          clientId: row.id,
+          'onUpdate:modelValue': (value: boolean | undefined) => {
+            row.isEnabled = !!value
+          },
+        })
       },
     },
     {
-      title: 'Subnet Name',
+      title: 'Subnet',
       key: 'subnet.name',
-      resizable: true,
       filterOptions: subnetNameFilterOptions.value,
       filter(value, row) {
         return !!~row.subnet!.name.indexOf(String(value))
@@ -192,9 +187,8 @@ function createColumns({
       },
     },
     {
-      title: 'User Login',
+      title: 'User',
       key: 'user.login',
-      resizable: true,
       filterOptions: userLoginFilterOptions.value,
       filter(value, row) {
         return !!~row.user!.login.indexOf(String(value))
@@ -219,76 +213,76 @@ function createColumns({
       title: 'Action',
       key: 'actions',
       render(row) {
-        return h(Fragment, {}, [
+        return h('div', { class: 'flex gap-2' }, [
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#f0a020',
-              style: { marginLeft: '8px', marginBottom: '8px' }, // чтобы кнопки не слипались
-              onClick: () => editModalHandler(row),
+                            onClick: () => editModalHandler(row),
             },
             { default: () => 'Edit' }
           ),
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#d03050',
-              style: { marginLeft: '8px' },
-              onClick: () => deleteClient(row),
+              onClick: () => confirmDeleteClient(row),
             },
             { default: () => 'Delete' }
           ),
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#18a058',
-              style: { marginLeft: '8px' },
               onClick: () => downloadConfig(row),
             },
-            { default: () => 'Download Configuration' }
+            { default: () => 'Download' }
           ),
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#18a058',
-              style: { marginLeft: '8px' },
               onClick: () => getQRCode(row),
             },
-            { default: () => 'Get QR Code' }
+            { default: () => 'QR code' }
           ),
         ])
       },
-      resizable: true,
     },
   ]
 }
 
-const columns = createColumns({
-  deleteClient,
+const columns = computed(() => createColumns({
+  confirmDeleteClient,
   editModalHandler,
   getQRCode,
   downloadConfig,
-})
+}))
+
+function confirmDeleteClient(client: Client) {
+  dialog.warning({
+    title: `Delete ${client.name}?`,
+    positiveText: 'Delete',
+    negativeText: 'Cancel',
+    onPositiveClick: () => deleteClient(client),
+  })
+}
 
 async function deleteClient(client: Client) {
   try {
     const message = await clientService.delete(client.id)
     toast.success(message)
     clients.value = clients.value.filter((item) => item.id !== client.id)
-  } catch {
-    toast.error('Could not delete the client.')
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not delete the client.')
   }
 }
 
@@ -302,9 +296,8 @@ async function editClient(client: Client) {
     clients.value[clientIdx] = data
     toast.success('Client edited successfully.')
     showEditModal.value = false
-  } catch {
-    toast.error('Could not edit the client.')
-    showEditModal.value = false
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not edit the client.')
   }
 }
 
@@ -326,9 +319,8 @@ const createClient = async (client: Omit<Client, 'id'>) => {
     clients.value.push(data)
     showCreateModal.value = false
     toast.success('Client was created successfully.')
-  } catch {
-    showCreateModal.value = false
-    toast.error('Could not create the client.')
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not create the client.')
   }
 }
 
@@ -358,9 +350,8 @@ async function getQRCode(client: Client) {
   try {
     const clientId = client.id
     const qrcode = await clientService.qrcode(clientId)
-    qrCodeImage.value = `data:image/png;base64,${qrcode}`
+    qrCodeImage.value = qrcode
     qrCodeModal.value = true
-    toast.success('Scan this QR Code to get the configuration.')
   } catch {
     toast.error('Could not download configuration QR Code.')
   }
@@ -372,4 +363,3 @@ onMounted(async () => {
 })
 </script>
 
-<style scoped></style>

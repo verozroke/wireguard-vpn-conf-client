@@ -1,26 +1,21 @@
 <template>
-  <div class="bg-slate-50 min-h-screen flex flex-col py-10 px-8 items-center">
-    <h1 class="text-5xl mb-3 font-bold text-slate-700">Your VPN Clients</h1>
-    <h3 class="text-lg mb-5 font-medium text-slate-500">
-      Here you can manage your VPN Clients.
-    </h3>
-    <div class="py-5 px-2 gap-5 flex items-center mx-auto flex-col w-full min-w-[512px] max-w-[768px]">
-      <template v-if="clients.length > 0">
-        <ClientCard
-          v-for="client in clients"
-          :key="client.id"
-          :client
-        />
-      </template>
-      <template v-else>
-        <Icon
-          class="w-52 h-52 text-slate-400"
-          name="mdi:emoticon-sad-outline"
-        />
-        <h1 class="text-slate-400 text-4xl">You have no clients.</h1>
-      </template>
+  <main class="mx-auto max-w-2xl px-4 py-10">
+    <PageHead
+      title="Your devices"
+      text="Scan the QR code in the WireGuard app or download the file."
+    />
+    <div v-if="clients.length" class="flex flex-col gap-4">
+      <ClientCard
+        v-for="(client, i) in clients"
+        :key="client.id"
+        :client
+        @update="clients[i] = $event"
+      />
     </div>
-  </div>
+    <p v-else-if="isLoaded" class="text-slate-600">
+      You have no devices yet. Ask the admin to add one.
+    </p>
+  </main>
 </template>
 
 <script setup lang="ts">
@@ -28,25 +23,21 @@ import { useMessage } from 'naive-ui'
 import { clientService } from '~/core/services/client.service'
 import { useUserStore } from '~/core/stores/UserStore'
 import type { Client } from '~/core/types/client'
+
 const userStore = useUserStore()
 const toast = useMessage()
 const clients = ref<Client[]>([])
-
-const getClients = async () => {
-  try {
-    if (!userStore.user) return
-    const userId = userStore.user.id
-    const data = await clientService.myClients(userId)
-    clients.value = data
-  } catch {
-    toast.error('Could not fetch clients')
-  }
-}
+const isLoaded = ref(false)
 
 onMounted(async () => {
   await userStore.getUser()
-  await getClients()
+  if (!userStore.user) return
+  try {
+    clients.value = await clientService.myClients(userStore.user.id)
+  } catch {
+    toast.error('Could not fetch clients')
+  } finally {
+    isLoaded.value = true
+  }
 })
 </script>
-
-<style lang="scss" scoped></style>

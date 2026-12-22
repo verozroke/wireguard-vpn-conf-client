@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { Subnet } from '../types/subnet'
+import { tokenStorage } from '~/core/token'
 
 const config = useRuntimeConfig()
 
@@ -29,7 +30,7 @@ class SubnetService {
   }
 
   private getAuthHeaders() {
-    const token = localStorage.getItem('token')
+    const token = tokenStorage.get()
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

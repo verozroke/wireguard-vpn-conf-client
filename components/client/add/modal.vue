@@ -2,10 +2,10 @@
   <n-modal
     v-model:show="model"
     preset="card"
-    class="w-[600px]"
+    class="w-[600px] max-w-[calc(100vw-24px)]"
     :title="`Create New Client`"
     :bordered="false"
-    size="huge"
+    size="medium"
   >
     <NForm
       ref="formRef"
@@ -26,14 +26,13 @@
           v-model:value="formValue.client.clientIp"
           maxlength="15"
           clearable
-          placeholder="Input your client IP address"
+          placeholder="For example 10.8.0.30"
         />
       </NFormItem>
       <NFormItem label="Client's Subnet" path="client.subnetId">
         <n-select
           v-model:value="formValue.client.subnetId"
           filterable
-          tag
           :options="subnetOptions"
         />
       </NFormItem>
@@ -41,12 +40,9 @@
         <n-select
           v-model:value="formValue.client.userId"
           filterable
-          tag
           :options="userOptions"
         />
       </NFormItem>
-      <!-- form item with select of subnets -->
-      <!-- form item with select of users (who is employee) TODO: make the endpoint for the users that will fetch only the users with role of employee -->
     </NForm>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
@@ -101,8 +97,8 @@ const formValue = ref({
   client: {
     name: '',
     clientIp: '',
-    userId: '',
-    subnetId: '',
+    userId: null as string | null,
+    subnetId: null as string | null,
   },
 })
 
@@ -148,12 +144,9 @@ async function getUserOptions() {
   }
 }
 
-watch(model, () => {
-  if (
-    !model.value ||
-    (subnetOptions.value.length > 0 && userOptions.value.length > 0)
-  )
-    return
+watch(model, (isOpen) => {
+  if (!isOpen) return
+  formValue.value.client = { name: '', clientIp: '', userId: null, subnetId: null }
   Promise.all([getSubnetOptions(), getUserOptions()])
 })
 </script>

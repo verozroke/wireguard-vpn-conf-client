@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { authService } from '~/core/services/auth.service'
 import type { User } from '../types/user'
 import type { Role } from '../enums/Role'
+import { tokenStorage } from '~/core/token'
 
 export const useUserStore = defineStore('userStore', () => {
   const user = ref<User | null>(null)
@@ -16,7 +17,7 @@ export const useUserStore = defineStore('userStore', () => {
   const authPassword = ref('')
 
   const getUser = async () => {
-    if (!localStorage.getItem('token')) {
+    if (!tokenStorage.get()) {
       router.push('/sign-in')
       return
     }
@@ -27,7 +28,7 @@ export const useUserStore = defineStore('userStore', () => {
       checkAccessRedirect()
     } catch {
       router.push('/sign-in')
-      localStorage.removeItem('token')
+      tokenStorage.remove()
       throw new Error('Unauthorized 401')
     }
   }
@@ -37,6 +38,7 @@ export const useUserStore = defineStore('userStore', () => {
       const message = await authService.logout()
       // toast.success('Выход из вашего аккаунта произведен успешно.')
       isAuthenticated.value = false
+      user.value = null
       router.push('/sign-in')
       return message
     } catch {
@@ -48,7 +50,7 @@ export const useUserStore = defineStore('userStore', () => {
     user.value?.role === ('Admin' as unknown as Role)
 
   const checkAccessRedirect = () => {
-    const currentPath = window.location.pathname
+    const currentPath = router.currentRoute.value.path
 
     if (isAdmin() && currentPath === '/user-dashboard') {
       router.push('/subnets')

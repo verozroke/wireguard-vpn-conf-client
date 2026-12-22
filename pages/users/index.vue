@@ -1,11 +1,12 @@
 <template>
   <dashboard-panel>
-    <div class="bg-slate-50 min-h-screen flex flex-col py-10 px-8">
-      <h1 class="text-5xl mb-3 font-bold text-slate-700">Users</h1>
-      <h3 class="text-lg mb-5 font-medium text-slate-500">
-        Here you can manage Users of the application.
-      </h3>
-      <user-add-button @click="showCreateModal = true" />
+    <div>
+      <page-head
+        title="Users"
+        text="Admins manage the panel, employees see only their own devices."
+      >
+        <user-add-button @click="showCreateModal = true" />
+      </page-head>
       <UserAddModal
         v-model="showCreateModal"
         @add="createUser"
@@ -20,15 +21,14 @@
         :user="currentChangePasswordUser"
         @change-password="changePassword"
       />
-      <div class="w-full flex gap-4 flex-wrap py-5">
-        <n-data-table
-          size="large"
-          :columns="columns"
-          :data="users"
-          :pagination="paginationReactive"
-          :row-key="rowKey"
-        />
-      </div>
+      <n-data-table
+        :columns="columns"
+        :data="users"
+        :pagination="paginationReactive"
+        :row-key="rowKey"
+        :scroll-x="760"
+        :bordered="false"
+      />
     </div>
   </dashboard-panel>
 </template>
@@ -38,11 +38,12 @@ import {
   NButton,
   type DataTableColumns,
   NDataTable,
+  useDialog,
   useMessage,
   NTag,
 } from 'naive-ui'
 import type { RowData } from 'naive-ui/es/data-table/src/interface'
-import { Fragment } from 'vue/jsx-runtime'
+import { apiDetail } from '~/core/token'
 import {
   authService,
   type ChangePasswordBody,
@@ -60,6 +61,7 @@ const showEditModal = ref(false)
 const showChangePasswordModal = ref(false)
 const userStore = useUserStore()
 const toast = useMessage()
+const dialog = useDialog()
 const rowKey = (row: RowData) => row.id
 
 const users = ref<User[]>([])
@@ -82,16 +84,13 @@ const paginationReactive = reactive({
 })
 
 type DataTableColumnMethods = {
-  deleteUser: (row: User) => Promise<void>
+  confirmDeleteUser: (row: User) => void
   editModalHandler: (row: User) => void
   changePasswordModalHandler: (row: User) => void
 }
 
 const loginFilterOptions = computed(() =>
-  users.value.map((user) => ({
-    label: user.login,
-    value: user.login,
-  }))
+  toFilterOptions(users.value.map((user) => user.login))
 )
 
 const roleFilterOptions = [
@@ -106,27 +105,24 @@ const roleFilterOptions = [
 ]
 
 function createColumns({
-  deleteUser,
+  confirmDeleteUser,
   editModalHandler,
   changePasswordModalHandler,
 }: DataTableColumnMethods): DataTableColumns<User> {
   return [
     {
-      title: 'ID',
-      key: 'id',
-      resizable: true,
-    },
-    {
       title: 'Login',
       key: 'login',
       sorter: (row1, row2) => row1.login.localeCompare(row2.login),
       defaultFilterOptionValues: [],
-      // FIXME: change the filter options to by the values of our data table
       filterOptions: loginFilterOptions.value,
       filter(value, row) {
         return !!~row.login.indexOf(String(value))
       },
-      resizable: true,
+    },
+    {
+      title: 'Email',
+      key: 'email',
     },
     {
       title: 'Role',
@@ -136,7 +132,6 @@ function createColumns({
       filter(value, row) {
         return !!~row.role.indexOf(String(value))
       },
-      resizable: true,
       render(row) {
         if (row.role == 'Admin') {
           return h(
@@ -172,15 +167,13 @@ function createColumns({
       title: 'Action',
       key: 'actions',
       render(row) {
-        return h(Fragment, {}, [
+        return h('div', { class: 'flex gap-2' }, [
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#f0a020',
-              style: { marginLeft: '8px' }, // чтобы кнопки не слипались
               onClick: () => editModalHandler(row),
             },
             { default: () => 'Edit' }
@@ -188,39 +181,34 @@ function createColumns({
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#d03050',
-              style: { marginLeft: '8px' },
-              onClick: () => deleteUser(row),
+              onClick: () => confirmDeleteUser(row),
             },
             { default: () => 'Delete' }
           ),
           h(
             NButton,
             {
-              strong: true,
               tertiary: true,
               size: 'small',
               color: '#18a058',
-              style: { marginLeft: '8px' },
               onClick: () => changePasswordModalHandler(row),
             },
-            { default: () => 'Change Password' }
+            { default: () => 'Password' }
           ),
         ])
       },
-      resizable: true,
     },
   ]
 }
 
-const columns = createColumns({
-  deleteUser,
+const columns = computed(() => createColumns({
+  confirmDeleteUser,
   editModalHandler,
   changePasswordModalHandler,
-})
+}))
 
 function changePasswordModalHandler(user: User) {
   currentChangePasswordUser.value = user
@@ -239,10 +227,18 @@ async function changePassword(
     await authService.changePassword(body)
     toast.success('Password changed successfully.')
     showChangePasswordModal.value = false
-  } catch {
-    toast.error('Could not change the password.')
-    showChangePasswordModal.value = false
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not change the password.')
   }
+}
+
+function confirmDeleteUser(user: User) {
+  dialog.warning({
+    title: `Delete ${user.login}?`,
+    positiveText: 'Delete',
+    negativeText: 'Cancel',
+    onPositiveClick: () => deleteUser(user),
+  })
 }
 
 async function deleteUser(user: User) {
@@ -250,18 +246,17 @@ async function deleteUser(user: User) {
     const message = await userService.delete(user.id)
     toast.success(message)
     users.value = users.value.filter((item) => item.id !== user.id)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (error: any) {
+  } catch (error) {
     if (
-      error.response.data.detail ==
+      apiDetail(error) ==
       'Error deleting user: Foreign key constraint failed on the field: `Client_userId_fkey (index)`'
     ) {
       toast.error(
-        'User has the clients attached to him. Delete the clients of the user first'
+        'This user still has clients. Delete them first.'
       )
       return
     }
-    toast.error('Could not delete the user.')
+    toast.error(apiDetail(error) ?? 'Could not delete the user.')
   }
 }
 
@@ -274,9 +269,8 @@ async function editUser(user: User) {
     users.value[userIdx] = data
     toast.success('User edited successfully.')
     showEditModal.value = false
-  } catch {
-    toast.error('Could not edit the user.')
-    showEditModal.value = false
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not edit the user.')
   }
 }
 
@@ -302,9 +296,8 @@ const createUser = async (user: Omit<User, 'id'> & { password: string }) => {
     users.value.push(data)
     showCreateModal.value = false
     toast.success('User was created successfully.')
-  } catch {
-    showCreateModal.value = false
-    toast.error('Could not create the user.')
+  } catch (error) {
+    toast.error(apiDetail(error) ?? 'Could not create the user.')
   }
 }
 
@@ -323,4 +316,3 @@ onMounted(async () => {
 })
 </script>
 
-<style scoped></style>
